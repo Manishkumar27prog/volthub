@@ -1,111 +1,115 @@
-# VoltHub — AI-enabled energy product catalogue
+# VoltHub
 
-An independent portfolio MVP inspired by common energy-company website and customer service requirements. This is not Clean Electric's production website. All catalogue products, prices, warranties and orders are fictional demonstrations.
+A full-stack battery catalogue where visitors can compare up to three products, ask about their features, and sign in to place a demo order or open a support ticket.
 
-## What's included
+**React · Vite · FastAPI · SQLAlchemy · PostgreSQL · Optional local inference with Ollama**
 
-- Mobile-friendly navigation, desktop layout and product cards.
-- Catalogue search, category filters, product details and comparison of up to three models.
-- React demo cart and authenticated demo order placement; totals calculated on the backend.
-- Login, registration and logout. Passwords are hashed using Argon2 via pwdlib; opaque session tokens are hashed in the database and expire after 8 hours.
-- Customer account with order history and support tickets; each account sees only its own records.
-- Public FAQ and product-support assistant. With a configured local Ollama model it calls an LLM; otherwise it answers from the catalogue and FAQ rules and labels the response as a non-LLM answer.
-- FastAPI REST API, Swagger documentation, SQLAlchemy and PostgreSQL support, with a SQLite fallback for quick local tests.
+![VoltHub homepage with links to the catalogue and support assistant](docs/screenshots/home.png)
 
-No real payments, actual shipping, battery hardware control, live company integration, admin workflow or production deployment.
+[Run locally](#run-locally) · [API](#api) · [Tests](#tests) · [Mobile preview](docs/screenshots/mobile.png)
 
-## Windows + VS Code: run the project
+## Try the customer journey
 
-**Keep your existing VoltHub folder as a backup.** Extract this ZIP into your user folder so you have:
+1. Search for **VoltMove** or filter by product family. Open a product to review features and warranty information.
+2. Select **Compare** on two or three cards, then open the comparison table.
+3. Create a demo account, add a product to the cart, and place a simulated order. Check **My account** for the item quantities and total.
+4. Ask the assistant “What are the features of VoltGo 20?” or open a support ticket. Sign in again to see saved orders and tickets.
 
-    C:\Users\dukka\VoltHub_Complete\backend
-    C:\Users\dukka\VoltHub_Complete\frontend
+![Side-by-side comparison of VoltGo 20 and VoltMove 45](docs/screenshots/compare.png)
 
-In VS Code choose File → Open Folder and open VoltHub_Complete (not just frontend or backend). Stop your previous project's servers with Ctrl+C in their own terminals so ports 8000 and 5173 are free.
+## How it works
 
-### 1. Set up PostgreSQL
+| Component | Responsibility |
+| --- | --- |
+| [React interface](frontend/src/App.jsx) | Renders the catalogue, mobile navigation, comparison table, cart and account pages. |
+| [API client](frontend/src/api.js) | Sends JSON requests and attaches a bearer token for signed-in actions. |
+| [FastAPI backend](backend/main.py) | Validates requests, scopes records to the signed-in user and calculates order totals using database prices. |
+| [SQLAlchemy models](backend/models.py) | Store product details, users, sessions, orders, line items and tickets. Each order item records the product name and price at checkout. |
+| [Support assistant](backend/chatbot.py) | Answers from product records and FAQs, with optional local language model support. |
 
-In pgAdmin, right-click Databases → Create → Database, and create an empty database named **volthub_complete** with owner postgres. A new database avoids conflicts with the earlier four-column demonstration table. Do not delete your old database.
+Passwords are hashed with Argon2. The backend stores a hash of each session token and checks its eight-hour expiry. Signing out revokes the session. The browser keeps the token and cart in memory, so a page refresh clears both. Orders and support tickets persist in the database.
 
-Create the backend configuration in a VS Code PowerShell terminal:
+## Support assistant
 
-    cd "$HOME\VoltHub_Complete\backend"
-    Copy-Item .env.example .env
+The default assistant uses catalogue matching and FAQ rules. It displays the source and labels each response **Catalogue answer (no LLM)**. For optional generative answers, set `OLLAMA_MODEL` in `backend/.env` to the name of a model already installed in a running local Ollama instance. Restart FastAPI after changing the file.
 
-Open backend/.env in VS Code and replace the database password placeholder with your own PostgreSQL password. Keep the actual .env private; the .gitignore excludes it. If you used a different port or user, update the matching settings. Do not enter a password in chat.
+The backend sends the question, demo catalogue and FAQs to `http://127.0.0.1:11434/api/chat`. If the model is unavailable, the application falls back to catalogue answers. No cloud API key is required.
 
-For a zero-configuration smoke run, leave .env absent and the app will use a local SQLite demonstration database. PostgreSQL is the intended database for your setup.
+![Support page showing the assistant answering a product question in catalogue mode](docs/screenshots/support.png)
 
-### 2. Start backend (first terminal)
+## Run locally
 
-    cd "$HOME\VoltHub_Complete\backend"
-    python -m venv venv
-    .\venv\Scripts\python.exe -m pip install -r requirements.txt
-    .\venv\Scripts\python.exe -m uvicorn main:app --reload
+These commands use Windows PowerShell. The project uses Python 3.12 or 3.13 and Node.js 24 with npm. SQLite works out of the box. PostgreSQL is optional for local development.
 
-Open in your browser:
+### 1. Clone and prepare the backend
 
-- http://127.0.0.1:8000/health — the database should say postgresql when .env is configured.
-- http://127.0.0.1:8000/docs — API documentation.
-- http://127.0.0.1:8000/products — six fictional catalogue products.
+```powershell
+git clone https://github.com/Manishkumar27prog/volthub.git
+Set-Location volthub
+python -m venv backend/venv
+.\backend\venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+```
 
-The tables and demo records are created at application startup on a fresh database.
+### 2. Choose a database
 
-### 3. Start frontend (second terminal)
+**SQLite** — On a fresh clone, skip to step 3. The application creates a local demo database at startup.
 
-    cd "$HOME\VoltHub_Complete\frontend"
-    npm ci
-    npm run dev
+**PostgreSQL** — Create an empty database called `volthub_complete` in pgAdmin. From the repository root, run the following command once.
 
-Open http://127.0.0.1:5173. Keep both terminals running.
+```powershell
+Copy-Item backend/.env.example backend/.env
+```
 
-### 4. Test the project in this order
+Edit `backend/.env` with your local database credentials. Keep this file private. An existing `DATABASE_URL` environment variable takes precedence over these settings. The application creates tables and seeds six fictional products when the product table is empty.
 
-1. Home → Products; search for VoltMove and filter by category.
-2. Open a product's name to see details, select Compare on two models, then open comparison.
-3. Add an item to the cart. Test quantity and removal.
-4. Open Sign in → Create an account. Use a demo address (for example, demo@example.com) and a new demo password of at least 8 characters.
-5. Open Cart, place a demo order, and verify the account order history. No payment is collected.
-6. Open Support, submit a non-sensitive test ticket, and verify account ticket history.
-7. Open Ask assistant. Ask “VoltGo 20 features”, “What is SoC?” and “How do I contact support?”.
-8. Test the hamburger menu by reducing the window width (Chrome DevTools: F12, then Ctrl+Shift+M).
-9. Sign out, then sign in again. Orders and tickets should persist.
+### 3. Start the API
 
-### 5. Optional local LLM activation
+```powershell
+Set-Location backend
+.\venv\Scripts\python.exe -m uvicorn main:app --reload
+```
 
-The default chatbot is deliberately labelled **Catalogue answer (no LLM)**. To enable its generative mode, you need a compatible local Ollama model running on your computer. After you have a working local model, set OLLAMA_MODEL in backend/.env to its installed model name, and restart the backend. The backend sends public demonstration catalogue information and the question to the loopback-only local Ollama endpoint, http://127.0.0.1:11434/api/chat.
+Check [database health](http://127.0.0.1:8000/health) for the active database type and open [interactive API documentation](http://127.0.0.1:8000/docs).
 
-A successful generative reply is labelled **Local LLM answer**. If the model cannot respond, it clearly falls back to the catalogue helper. No cloud API key or paid API is required. Actual model installation and inference depend on your computer's hardware and are not bundled.
+### 4. Start the frontend
 
-Do not give the assistant real personal, payment or technical safety information. Its responses are not validated battery engineering advice.
+Open a second terminal in the repository root.
 
-## Automated checks
+```powershell
+Set-Location frontend
+npm ci
+npm run dev
+```
 
-From backend, run:
+Open [VoltHub](http://127.0.0.1:5173) with both servers running.
 
-    .\venv\Scripts\python.exe -m unittest test_app -v
+## API
 
-This tests the API in an isolated SQLite database, including authentication, data isolation, product retrieval, order creation, tickets, chatbot fallback, mocked local LLM wiring, logout and login.
+| Method | Endpoint | Access |
+| --- | --- | --- |
+| GET | `/health`, `/products`, `/products/{product_id}`, `/faqs` | Public |
+| POST | `/chat`, `/auth/register`, `/auth/login` | Public |
+| GET | `/auth/me`, `/orders`, `/support/tickets` | Signed-in user |
+| POST | `/orders`, `/support/tickets` | Signed-in user |
+| POST | `/auth/logout` | Revokes the supplied session token |
 
-From frontend, run:
+## Tests
 
-    npm run build
+From the repository root, run the API integration test and frontend build.
 
-The frontend build checks that the source can compile.
+```powershell
+Push-Location backend
+.\venv\Scripts\python.exe -m unittest test_app -v
+Pop-Location
+Push-Location frontend
+npm run build
+Pop-Location
+```
 
-## Learn the code after completion
+The [integration test](backend/test_app.py) uses an isolated SQLite database. It checks account registration, login and logout, order totals, separation of customer records, tickets and chatbot fallback. A mock verifies the Ollama request and response path. Live model inference and PostgreSQL require separate checks.
 
-1. frontend/src/App.jsx: React components, useState, useEffect, search, cart and conditional rendering.
-2. frontend/src/index.css: design system, Flexbox, Grid, CSS breakpoints and mobile navigation.
-3. frontend/src/api.js: fetch, HTTP methods and authorization.
-4. backend/main.py: FastAPI routes, Pydantic validation, dependency injection, authentication, CRUD.
-5. backend/database.py and models.py: engine, sessions, schema and foreign keys.
-6. backend/catalogue.py and chatbot.py: grounding and optional LLM integration.
-7. backend/test_app.py: API integration tests with an isolated database.
+## Scope
 
-## Prototype limitations
+VoltHub is an independent portfolio prototype. Products, prices and warranties are fictional. Checkout collects no payment and triggers no shipping. Support tickets remain in the local database. The app is intended for local demonstrations with test data.
 
-- Use on localhost only. Before public deployment, add HTTPS, production-grade session handling, throttling, CSRF strategy where applicable, migrations, logging, accessibility audit and further security testing. The frontend uses an in-memory token and cart; refreshing clears them, but database records persist.
-- The demo initializes tables with create_all rather than migrations. Use an empty database.
-- Product values and warranties are made up and are not purchasing guidance. The checkout does not process money.
-- The local LLM integration is optional; do not describe the catalogue fallback as generative AI or claim that actual model inference is tested.
+Future improvements include database migrations, a support staff dashboard, and automated tests against PostgreSQL.
